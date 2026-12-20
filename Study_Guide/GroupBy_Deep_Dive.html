@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GROUP BY في SQL Server: شرح من الصفر للعمق</title>
+<style>
+:root{--bg:#f6f8fb;--card:#fff;--ink:#14213d;--mute:#5b6b85;--line:#d9e1ee;--acc:#1d5fd1;--accbg:#e8f0fe;--ok:#17803d;--okbg:#e7f6ec;--bad:#b42318;--badbg:#fdecea;--warn:#8a5a00;--warnbg:#fff4d6;--code:#0f1b33;--codefg:#e6edf8;--kw:#7cb3ff;--fn:#f0a8ff;--cm:#7fa08a;--str:#ffcf8a}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1220;--card:#131c30;--ink:#e6edf8;--mute:#9aabc7;--line:#26324d;--acc:#7cb3ff;--accbg:#16284a;--ok:#5fd68a;--okbg:#10291b;--bad:#ff8a80;--badbg:#341715;--warn:#ffd27a;--warnbg:#33290f;--code:#070c17}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 "Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+header{padding:48px 20px 28px;max-width:900px;margin:auto}
+h1{font-size:2.1rem;line-height:1.3;margin:0 0 10px}
+header p{color:var(--mute);margin:0;max-width:60ch}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;overflow-x:auto;white-space:nowrap}
+nav a{display:inline-block;margin-inline-end:6px;padding:4px 12px;border-radius:99px;color:var(--ink);text-decoration:none;font-size:.9rem;border:1px solid var(--line)}
+nav a:hover,nav a:focus-visible{background:var(--accbg);border-color:var(--acc);outline:none}
+main{max-width:900px;margin:auto;padding:0 20px 80px}
+section{margin-top:44px}
+h2{font-size:1.5rem;margin:0 0 14px;padding-inline-start:12px;border-inline-start:5px solid var(--acc)}
+h3{font-size:1.15rem;margin:26px 0 8px}
+p{margin:10px 0}
+.box{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.note{background:var(--accbg);border-color:var(--acc)}
+.fix{background:var(--badbg);border-color:var(--bad)}
+.warn{background:var(--warnbg);border-color:var(--warn)}
+.ok{background:var(--okbg);border-color:var(--ok)}
+.box b:first-child{display:block;margin-bottom:2px}
+pre{direction:ltr;text-align:left;position:relative;background:var(--code);color:var(--codefg);border-radius:10px;padding:16px;overflow-x:auto;font:14px/1.65 Consolas,"Cascadia Mono",Menlo,monospace;margin:12px 0}
+code{direction:ltr;unicode-bidi:isolate;font-family:Consolas,Menlo,monospace;background:var(--accbg);padding:1px 6px;border-radius:5px;font-size:.9em}
+pre code{background:none;padding:0;font-size:inherit}
+.k{color:var(--kw);font-weight:600}.f{color:var(--fn)}.c{color:var(--cm)}.s{color:var(--str)}
+.cp{position:absolute;top:6px;left:6px;background:#26324d;color:#e6edf8;border:0;border-radius:6px;padding:2px 10px;font:12px sans-serif;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--kw)}
+.tw{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:.94rem}
+th,td{border:1px solid var(--line);padding:7px 12px;text-align:start}
+th{background:var(--accbg)}
+td.n,th.n{text-align:center}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+.flow{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;margin:14px 0}
+.flow span{padding:6px 12px;border-radius:8px;background:var(--card);border:1px solid var(--line);font:600 .9rem Consolas,monospace}
+.flow span.g{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.src li{margin:4px 0}
+a{color:var(--acc)}
+footer{max-width:900px;margin:auto;padding:0 20px 40px;color:var(--mute);font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+<h1>GROUP BY في SQL Server: من الفكرة للعمق</h1>
+<p>شرح لسلايدات Session 06 (السلايد 4 إلى 9) مع أمثلة ملف الـ Demo. كل مثال قابل للتجربة، وكل مفهوم معاه سبب وجوده والباگ اللي بيطلع لو اتجاهلته.</p>
+</header>
+<nav>
+<a href="#idea">الفكرة</a><a href="#setup">البيانات</a><a href="#one">عمود واحد</a><a href="#multi">أكتر من عمود</a><a href="#join">مع JOIN</a><a href="#having">HAVING</a><a href="#order">ترتيب التنفيذ</a><a href="#traps">الفخاخ</a><a href="#cost">التكلفة</a><a href="#demo">الـ Demo</a><a href="#ex">تمارين</a>
+</nav>
+<main>
+
+<section id="idea">
+<h2>الفكرة الأساسية</h2>
+<p>تخيل فواتير مكدسة على مكتبك. من غير <code>GROUP BY</code> بتسأل "كام فاتورة؟" فتاخد رقم واحد للكل. معاه بتقسمها أكوام (كوم لكل فئة)، وتسأل نفس السؤال على كل كوم. الـ Aggregate (<code>COUNT, SUM, AVG, MIN, MAX</code>) بيطلّع <b>نتيجة واحدة لكل مجموعة</b>.</p>
+<pre><code>SELECT column1, AGGREGATE_FUNCTION(column2)
+FROM TableName
+WHERE condition        -- optional: يفلتر الصفوف قبل التجميع
+GROUP BY column1
+HAVING condition       -- optional: يفلتر المجموعات بعد التجميع
+ORDER BY column1;      -- optional</code></pre>
+<div class="box note"><b>القاعدة الذهبية (سلايد 4)</b>كل عمود في <code>SELECT</code> لازم يكون في <code>GROUP BY</code> أو جوه Aggregate.</div>
+<pre><code>SELECT Category, COUNT(*) FROM Sales GROUP BY Category;            -- صح
+SELECT Category, Product, COUNT(*) FROM Sales GROUP BY Category;   -- Msg 8120</code></pre>
+<h3>ليه القاعدة دي موجودة؟</h3>
+<p>بعد التجميع، Electronics بقت صف واحد وجواها 4 منتجات. لما تطلب <code>Product</code> في الصف ده، أي قيمة يرجّع؟ مفيش إجابة صحيحة، فالمحرك بيرفض الـ Query بدل ما يختار عشوائياً. القاعدة حماية من نتيجة غامضة، مش قيد تعسفي. (MySQL القديم كان بيسمح بيها وبيرجّع قيمة عشوائية، وده كان مصدر باگات صامتة، وبعدين اتقفل بـ <code>ONLY_FULL_GROUP_BY</code>.)</p>
+</section>
+
+<section id="setup">
+<h2>جهّز بيانات التجربة</h2>
+<pre><code>DROP TABLE IF EXISTS #Sales;
+CREATE TABLE #Sales (Id INT, Product NVARCHAR(50), Category NVARCHAR(50), Quantity INT, UnitPrice INT);
+INSERT INTO #Sales VALUES
+(1,'Laptop','Electronics',2,1000),(2,'Mouse','Electronics',5,20),
+(3,'Chair','Furniture',1,150),(4,'Desk','Furniture',3,300),
+(5,'Keyboard','Electronics',4,50),(6,'Monitor','Electronics',2,200);</code></pre>
+</section>
+
+<section id="one">
+<h2>GROUP BY بعمود واحد (سلايد 5)</h2>
+<pre><code>SELECT Category,
+       COUNT(*)       AS TotalProducts,
+       SUM(Quantity)  AS TotalQuantity,
+       AVG(UnitPrice) AS AveragePrice
+FROM #Sales
+GROUP BY Category
+ORDER BY Category;</code></pre>
+<div class="tw"><table><tr><th>Category</th><th>الصفوف في المجموعة</th><th class="n">COUNT</th><th class="n">SUM(Qty)</th><th class="n">AVG(Price)</th></tr>
+<tr><td>Electronics</td><td>Laptop, Mouse, Keyboard, Monitor</td><td class="n">4</td><td class="n">13</td><td class="n">317 (مش 317.5)</td></tr>
+<tr><td>Furniture</td><td>Chair, Desk</td><td class="n">2</td><td class="n">4</td><td class="n">225</td></tr></table></div>
+<h3>ليه 317 مش 317.5؟</h3>
+<p><code>AVG</code> على عمود <code>INT</code> بيرجّع <code>INT</code>، وبيقطع الكسر ومش بيقرّبه. (1270/4 = 317.5 فبقت 317 مش 318.) الحل:</p>
+<pre><code>SELECT AVG(UnitPrice)                        AS Wrong,   -- 317
+       AVG(CAST(UnitPrice AS DECIMAL(10,2))) AS Right1,  -- 317.500000
+       AVG(UnitPrice * 1.0)                  AS Right2   -- 317.500000
+FROM #Sales WHERE Category = 'Electronics';</code></pre>
+<div class="box fix"><b>نفس المبدأ مع SUM وCOUNT</b>لو جمعت <code>INT</code> والمجموع عدّى 2.1 مليار هيرمي <code>Msg 8115: Arithmetic overflow</code>. الحل <code>SUM(CAST(Quantity AS BIGINT))</code>. وللعد الضخم فيه <code>COUNT_BIG</code>.</div>
+</section>
+
+<section id="multi">
+<h2>GROUP BY بأكتر من عمود (سلايد 6 و7)</h2>
+<p>كل <b>تركيبة فريدة</b> من الأعمدة = مجموعة واحدة. ترتيب الأعمدة في <code>GROUP BY</code> مش بيغيّر المجموعات (بيغيّر بس احتمال ترتيب الناتج، ولا تعتمد عليه).</p>
+<pre><code>INSERT INTO #Sales VALUES (7,'Chair','Furniture',2,150);  -- Chair مرتين
+
+SELECT Category, Product,
+       COUNT(*) AS TotalProducts, SUM(Quantity) AS TotalQuantity, AVG(UnitPrice) AS AveragePrice
+FROM #Sales
+GROUP BY Category, Product
+ORDER BY Category, Product;</code></pre>
+<div class="tw"><table><tr><th>Category</th><th>Product</th><th class="n">COUNT</th><th class="n">SUM(Qty)</th></tr>
+<tr><td>Electronics</td><td>Keyboard</td><td class="n">1</td><td class="n">4</td></tr>
+<tr><td>Electronics</td><td>Laptop</td><td class="n">1</td><td class="n">2</td></tr>
+<tr><td>Electronics</td><td>Monitor</td><td class="n">1</td><td class="n">2</td></tr>
+<tr><td>Electronics</td><td>Mouse</td><td class="n">1</td><td class="n">5</td></tr>
+<tr><td>Furniture</td><td>Chair</td><td class="n"><b>2</b></td><td class="n"><b>3</b></td></tr>
+<tr><td>Furniture</td><td>Desk</td><td class="n">1</td><td class="n">3</td></tr></table></div>
+<p>صفين Chair (id 3 و 7) اتدمجوا: الكمية 1+2 = 3.</p>
+</section>
+
+<section id="join">
+<h2>GROUP BY مع JOIN (سلايد 8)</h2>
+<p>الـ <code>JOIN</code> بيتنفذ الأول ويكوّن الصفوف المشتركة، وبعدين <code>GROUP BY</code> بيجمّعها.</p>
+<pre><code>SELECT c.CustomerID, c.CustomerName,
+       COUNT(o.OrderID)   AS TotalOrders,
+       SUM(o.TotalAmount) AS TotalAmount
+FROM Customers c
+JOIN Orders o ON c.CustomerID = o.CustomerID
+GROUP BY c.CustomerID, c.CustomerName
+ORDER BY TotalOrders DESC;</code></pre>
+<p>Omar (ID 5) ملوش طلبات فالـ <code>INNER JOIN</code> بيشيله. ولو استخدمت <code>LEFT JOIN</code> للإظهاره، لازم تنتبه للفخ ده:</p>
+<pre><code>SELECT c.CustomerName,
+       COUNT(*)         AS WrongCount,   -- Omar = 1  ❌
+       COUNT(o.OrderID) AS RightCount,   -- Omar = 0  ✅
+       COALESCE(SUM(o.TotalAmount), 0) AS Total
+FROM Customers c LEFT JOIN Orders o ON c.CustomerID = o.CustomerID
+GROUP BY c.CustomerID, c.CustomerName;</code></pre>
+<p><b>السبب:</b> الـ LEFT JOIN بيولّد صف لـ Omar أعمدة Orders فيه <code>NULL</code>. <code>COUNT(*)</code> بيعد الصفوف (وده صف حقيقي) فيطلع 1، لكن <code>COUNT(col)</code> بيتجاهل الـ NULL فيطلع 0.</p>
+<h3>ليه بنجمّع بـ CustomerID و CustomerName مع بعض؟</h3>
+<p>الـ ID هو اللي بيضمن إن المجموعة = كيان واحد حقيقي (ممكن عميلين بنفس الاسم). والاسم لازم يتحط عشان القاعدة الذهبية. لو جمّعت بالاسم بس هتدمج ناس مختلفين وتطلع أرقام مضللة من غير أي error.</p>
+</section>
+
+<section id="having">
+<h2>HAVING (سلايد 9)</h2>
+<pre><code>SELECT d.DepartmentID, d.DepartmentName, COUNT(e.EmployeeID) AS EmployeeCount
+FROM Departments d
+JOIN Employees e ON d.DepartmentID = e.DepartmentID
+GROUP BY d.DepartmentID, d.DepartmentName
+HAVING COUNT(e.EmployeeID) &gt; 3
+ORDER BY EmployeeCount DESC;</code></pre>
+<div class="tw"><table><tr><th>القسم</th><th class="n">العدد</th><th>العدد &gt; 3 ؟</th></tr>
+<tr><td>IT</td><td class="n">5</td><td>يفضل</td></tr><tr><td>Sales</td><td class="n">4</td><td>يفضل</td></tr><tr><td>HR</td><td class="n">3</td><td>يتشال (3 &gt; 3 = خطأ)</td></tr></table></div>
+<div class="box warn"><b>خطأ الحدود (off-by-one)</b>"أكتر من 3" معناها <code>&gt; 3</code> مش <code>&gt;= 3</code>. فرق علامة واحدة ممكن يشيل أو يضيف أقسام كاملة.</div>
+<h3>WHERE مقابل HAVING</h3>
+<div class="tw"><table><tr><th></th><th>WHERE</th><th>HAVING</th></tr>
+<tr><td>بيفلتر</td><td>صفوف منفردة</td><td>مجموعات</td></tr>
+<tr><td>التوقيت</td><td>قبل التجميع</td><td>بعد التجميع</td></tr>
+<tr><td>يقبل Aggregate؟</td><td>لا</td><td>نعم</td></tr>
+<tr><td>الأداء</td><td>يقلل الصفوف قبل التجميع</td><td>بيفلتر بعد ما التجميع اتكلّف</td></tr></table></div>
+<pre><code>-- شرط على عمود عادي: مكانه WHERE
+SELECT Category, COUNT(*) FROM #Sales WHERE Category = 'Furniture' GROUP BY Category;
+-- مش: GROUP BY Category HAVING Category = 'Furniture'</code></pre>
+<p><b>Trade-off:</b> المحسّن غالباً بيدفع الشروط البسيطة لتحت تلقائياً، لكن اكتبها في المكان الصح عشان الوضوح ومتعتمدش على التحسين.</p>
+</section>
+
+<section id="order">
+<h2>ليه بيحصل كده؟ ترتيب التنفيذ المنطقي</h2>
+<p>بنكتب <code>SELECT</code> الأول لكن مش هو اللي بيتنفذ الأول. الترتيب المنطقي حسب Microsoft Learn:</p>
+<div class="flow"><span>1 FROM / JOIN</span><span>2 WHERE</span><span class="g">3 GROUP BY</span><span class="g">4 HAVING</span><span>5 SELECT</span><span>6 ORDER BY</span></div>
+<p>ده بيفسر كل الأخطاء الشائعة:</p>
+<pre><code>-- Msg 207: الـ Alias لسه متعرفش (SELECT بعد WHERE)
+SELECT Quantity * UnitPrice AS Total FROM #Sales WHERE Total &gt; 100;
+-- نفس السبب مع HAVING
+SELECT Category, COUNT(*) AS Cnt FROM #Sales GROUP BY Category HAVING Cnt &gt; 2;
+-- ORDER BY بعد SELECT فبتشوف الـ Alias
+SELECT Category, COUNT(*) AS Cnt FROM #Sales GROUP BY Category ORDER BY Cnt DESC;</code></pre>
+<p>وبيفسر كمان ليه <code>WHERE</code> مينفعش يستخدم <code>COUNT</code>: وقتها المجموعات لسه ما اتكوّنتش.</p>
+<div class="box fix"><b>تصحيح مفهوم شائع</b>ده ترتيب <b>منطقي</b> (ترتيب تعريف المعنى)، مش ترتيب التنفيذ الفعلي. المحسّن حر يغيّر الخطوات الفعلية طالما النتيجة نفس المعنى، فمتستغربش لما Execution Plan ما يمشيش بالترتيب ده.</div>
+</section>
+
+<section id="traps">
+<h2>فخاخ الإنتاج</h2>
+
+<h3>1. "GROUP BY بيرتّب النتيجة" (غلط)</h3>
+<div class="tw"><table><tr><th>الـ Operator</th><th>بيعمل إيه</th><th>الناتج مرتب؟</th></tr>
+<tr><td>Stream Aggregate</td><td>بيقرا مدخلات مرتبة أصلاً (من Index) ويجمّع الجيران</td><td>غالباً، صدفة</td></tr>
+<tr><td>Hash Match Aggregate</td><td>بيبني Hash Table في الذاكرة لكل مجموعة</td><td>لا، عشوائي</td></tr></table></div>
+<p>لو الـ Query اشتغل "مرتب" بسبب Index، ثم الداتا كبرت أو الخطة بقت Parallel، الترتيب هيتبدل والتطبيق هيعرض بيانات بترتيب غلط. محتاج ترتيب؟ اكتب <code>ORDER BY</code>.</p>
+
+<h3>2. الـ NULL والـ Aggregates</h3>
+<pre><code>DROP TABLE IF EXISTS #T;
+CREATE TABLE #T (Grp NVARCHAR(10) NULL, Val INT NULL);
+INSERT INTO #T VALUES ('A',10),('A',NULL),(NULL,5),(NULL,7);
+
+SELECT Grp, COUNT(*) AS CountStar, COUNT(Val) AS CountVal, SUM(Val) AS SumVal, AVG(Val) AS AvgVal
+FROM #T GROUP BY Grp;</code></pre>
+<div class="tw"><table><tr><th>Grp</th><th class="n">CountStar</th><th class="n">CountVal</th><th class="n">SumVal</th><th class="n">AvgVal</th></tr>
+<tr><td>NULL</td><td class="n">2</td><td class="n">2</td><td class="n">12</td><td class="n">6</td></tr>
+<tr><td>A</td><td class="n">2</td><td class="n">1</td><td class="n">10</td><td class="n"><b>10</b> (مش 5)</td></tr></table></div>
+<ul><li>الـ NULLs بتتجمع في مجموعة واحدة، مع إن <code>NULL = NULL</code> بتطلع Unknown في المقارنة العادية.</li>
+<li>كل Aggregate عدا <code>COUNT(*)</code> بيتجاهل NULL، فمتوسط A طلع 10 لأن الـ NULL خرج من المقام. لو عايزه صفر: <code>AVG(ISNULL(Val,0))</code>.</li></ul>
+
+<h3>3. Fan-out: التكرار الصامت (أخطر باگ مع JOIN)</h3>
+<p>JOIN على علاقة one-to-many بيكرر صف الأب بعدد الأبناء، وجمع عمود الأب بعدها بيضخّم الرقم من غير أي error.</p>
+<pre><code>DROP TABLE IF EXISTS #Orders, #Items;
+CREATE TABLE #Orders (OrderId INT, CustomerId INT, TotalAmount DECIMAL(10,2));
+CREATE TABLE #Items  (ItemId INT, OrderId INT, Product NVARCHAR(20));
+INSERT INTO #Orders VALUES (1,100,1000);
+INSERT INTO #Items  VALUES (1,1,'A'),(2,1,'B'),(3,1,'C');
+
+-- ❌ بيطلع 3000 والصح 1000
+SELECT o.CustomerId, SUM(o.TotalAmount) AS Total
+FROM #Orders o JOIN #Items i ON o.OrderId = i.OrderId GROUP BY o.CustomerId;
+
+-- ✅ جمّع كل جدول لوحده الأول وبعدين JOIN
+SELECT o.CustomerId, SUM(o.TotalAmount) AS Total, SUM(x.ItemCount) AS Items
+FROM #Orders o
+JOIN (SELECT OrderId, COUNT(*) AS ItemCount FROM #Items GROUP BY OrderId) x ON o.OrderId = x.OrderId
+GROUP BY o.CustomerId;</code></pre>
+<div class="box warn"><b>ليه SUM(DISTINCT) مش حل؟</b>لو طلبين مختلفين قيمتهم 1000 و 1000 هيتحسبوا مرة واحدة. الحل الصحيح هو التجميع قبل الـ JOIN.</div>
+</section>
+
+<section id="cost">
+<h2>التكلفة وحدود الحل</h2>
+<ul>
+<li>التجميع محتاج <b>Sort</b> أو <b>Hash Table</b>. على جداول كبيرة بيستهلك Memory Grant، ولو التقدير غلط بيعمل <b>spill لـ tempdb</b> وده بيبطّأ الاستعلام جداً.</li>
+<li>Index على أعمدة التجميع بيسمح بـ Stream Aggregate رخيص من غير Sort.</li>
+<li>لو عدد المجموعات ضخم جداً (مثلاً بـ UserId على مليارات الصفوف)، فكّر في جداول مجمّعة مسبقاً (Pre-aggregated) أو Indexed Views بدل ما تحسبها كل مرة.</li>
+</ul>
+</section>
+
+<section id="demo">
+<h2>ربطها بملف الـ Demo (قاعدة Hospital)</h2>
+<pre><code>-- عدد المرضى في كل جناح، بما فيهم الأجنحة الفاضية
+SELECT W.Name AS WardName, COUNT(P.Id) AS PatientCount
+FROM Wards W LEFT JOIN Patients P ON W.Id = P.WardId
+GROUP BY W.Name;</code></pre>
+<p><code>COUNT(P.Id)</code> مش <code>COUNT(*)</code> عشان الجناح الفاضي يطلع 0 (الفخ رقم 1 في قسم JOIN). والأفضل <code>GROUP BY W.Id, W.Name</code> عشان لو جناحين بنفس الاسم ما يندمجوش.</p>
+<pre><code>-- الأدوية اللي إجمالي كميتها أكبر من 10
+SELECT D.Code, D.Dosage, SUM(DA.Quantity) AS TotalQuantity
+FROM Drugs D INNER JOIN DrugAdministrations DA ON D.Code = DA.DrugCode
+GROUP BY D.Code, D.Dosage
+HAVING SUM(DA.Quantity) &gt; 10;</code></pre>
+<div class="box warn"><b>ملاحظات على ملف الـ Demo</b>فيه تعليقات مش مطابقة للكود: تعليق <code>50000</code> والكود <code>12000</code>، وتعليق <code>30000</code> والكود <code>3000</code>، وتعليق <code>600000</code> والكود <code>60000</code>. وقسم Multi-Statement بينط من Example 1 لـ Example 3. التعليق اللي بيكذب على الكود أخطر من غيابه.</div>
+</section>
+
+<section id="ex">
+<h2>تمارين</h2>
+<details><summary>1. أجنحة فيها أقل من 2 مريض (مع الفاضية)</summary><pre><code>SELECT W.Id, W.Name, COUNT(P.Id) AS PatientCount
+FROM Wards W LEFT JOIN Patients P ON W.Id = P.WardId
+GROUP BY W.Id, W.Name
+HAVING COUNT(P.Id) &lt; 2;</code></pre></details>
+<details><summary>2. أكتر دواء اتصرف كمية</summary><pre><code>SELECT TOP (1) DrugCode, SUM(Quantity) AS Total
+FROM DrugAdministrations
+GROUP BY DrugCode
+ORDER BY Total DESC;</code></pre></details>
+<details><summary>3. اكتب Alias في HAVING وشوف الخطأ، وبعدين صححه</summary><pre><code>-- خطأ: Msg 207
+SELECT WardId, COUNT(*) AS Cnt FROM Patients GROUP BY WardId HAVING Cnt &gt; 3;
+-- صح
+SELECT WardId, COUNT(*) AS Cnt FROM Patients GROUP BY WardId HAVING COUNT(*) &gt; 3;</code></pre></details>
+<details><summary>4. قارن COUNT(*) و COUNT(col) على LEFT JOIN</summary><p>استخدم استعلام Omar من قسم JOIN وسجّل الفرق في الرقم لكل عميل.</p></details>
+</section>
+
+<section>
+<h2>ملاحظات سينيور</h2>
+<ul>
+<li><code>GROUPING SETS</code> و<code>ROLLUP</code> و<code>CUBE</code> بتحسب أكتر من مستوى تجميع في Query واحد، ومفيدة جداً للتقارير.</li>
+<li>الـ <code>ORDER BY</code> بتشوف Aliases الـ SELECT، وبتقدر تفرز بعمود مش في الـ SELECT طالما الـ Query مش DISTINCT وفي نفس نطاق التجميع.</li>
+<li>فكّر دايماً: "إيه الـ grain (الحبيبة) للنتيجة؟ صف لكل إيه؟" وراجع كل JOIN: هل بيحافظ على الـ grain ولا بيكرره؟</li>
+</ul>
+</section>
+
+<section>
+<h2>المصادر</h2>
+<ul class="src">
+<li><a href="https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql">Microsoft Learn: SELECT - GROUP BY (Transact-SQL)</a></li>
+<li><a href="https://learn.microsoft.com/sql/t-sql/queries/select-transact-sql">Microsoft Learn: Logical processing order of the SELECT statement</a></li>
+<li><a href="https://itprotoday.com/sql-server/logical-query-processing-part-7-group-and-having">Itzik Ben-Gan: Logical Query Processing Part 7 (GROUP BY and HAVING)</a></li>
+</ul>
+</section>
+</main>
+<footer>مبني على Session 06 (SQL Server) و Demo.sql</footer>
+<script>
+const KW=/\b(SELECT|FROM|WHERE|GROUP BY|HAVING|ORDER BY|JOIN|INNER|LEFT|ON|AS|CREATE|TABLE|INSERT INTO|VALUES|DROP|IF|EXISTS|DESC|TOP|AND|NULL|CAST|DISTINCT)\b/g;
+const FN=/\b(COUNT_BIG|COUNT|SUM|AVG|MIN|MAX|COALESCE|ISNULL)\b/g;
+document.querySelectorAll("pre").forEach(p=>{
+ const code=p.querySelector("code"),raw=code.textContent;
+ let h=raw.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+ const parts=h.split("\n").map(l=>{const i=l.indexOf("--");let a=i<0?l:l.slice(0,i),c=i<0?"":l.slice(i);
+  a=a.replace(/('[^']*')/g,'<i class="s">$1</i>').replace(KW,'<i class="k">$1</i>').replace(FN,'<i class="f">$1</i>');
+  return a+(c?'<i class="c">'+c+"</i>":"")});
+ code.innerHTML=parts.join("\n").replace(/<i class="(\w)">/g,'<span class="$1">').replace(/<\/i>/g,"</span>");
+ const b=document.createElement("button");b.className="cp";b.textContent="نسخ";
+ b.onclick=()=>{try{navigator.clipboard.writeText(raw);b.textContent="تم";setTimeout(()=>b.textContent="نسخ",1200)}catch(e){}};
+ p.appendChild(b);
+});
+</script>
+</body>
+</html>
